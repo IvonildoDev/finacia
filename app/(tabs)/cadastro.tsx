@@ -1,7 +1,7 @@
 
 
-import React, { useState } from 'react';
-import { Alert, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useLancamentos } from '../../components/LancamentosContext';
 
 function getHoje() {
@@ -15,32 +15,96 @@ export default function CadastroScreen() {
   const [data, setData] = useState('');
   const [tipo, setTipo] = useState<'receita' | 'despesa'>('despesa');
   const [segmento, setSegmento] = useState('');
-  const { adicionarLancamento } = useLancamentos();
+  const [pago, setPago] = useState(false);
+  const { adicionarLancamento, atualizarLancamento, lancamentoEditando, setLancamentoEditando } = useLancamentos();
 
-  const handleSalvar = () => {
+  // Preencher os campos quando estiver editando
+  useEffect(() => {
+    if (lancamentoEditando) {
+      setDescricao(lancamentoEditando.descricao);
+      setValor(lancamentoEditando.valor.toString());
+      setData(lancamentoEditando.data);
+      setTipo(lancamentoEditando.tipo);
+      setSegmento(lancamentoEditando.segmento);
+      setPago(lancamentoEditando.pago);
+    }
+  }, [lancamentoEditando]);
+
+  const handleSalvar = async () => {
     if (!descricao || !valor || !data || !segmento) {
       Alert.alert('Preencha todos os campos!');
       return;
     }
-    adicionarLancamento({
-      descricao,
-      valor: parseFloat(valor.replace(',', '.')),
-      data,
-      tipo,
-      segmento,
-    });
-    Alert.alert('Lançamento salvo!');
+    try {
+      const valorNumerico = parseFloat(valor.replace(',', '.'));
+      
+      if (lancamentoEditando) {
+        // Atualizar lançamento existente
+        await atualizarLancamento({
+          id: lancamentoEditando.id,
+          descricao,
+          valor: valorNumerico,
+          data,
+          tipo,
+          segmento,
+          pago,
+        });
+        Alert.alert('Lançamento atualizado!');
+        setLancamentoEditando(null);
+      } else {
+        // Adicionar novo lançamento
+        await adicionarLancamento({
+          descricao,
+          valor: valorNumerico,
+          data,
+          tipo,
+          segmento,
+          pago,
+        });
+        Alert.alert('Lançamento salvo!');
+      }
+      
+      // Limpar os campos
+      setDescricao('');
+      setValor('');
+      setData('');
+      setTipo('despesa');
+      setSegmento('');
+      setPago(false);
+    } catch (error) {
+      Alert.alert('Erro ao salvar lançamento!');
+      console.error(error);
+    }
+  };
+
+  const handleCancelar = () => {
+    setLancamentoEditando(null);
     setDescricao('');
     setValor('');
     setData('');
     setTipo('despesa');
     setSegmento('');
+    setPago(false);
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Cadastro de Valores</Text>
-      <TextInput
+    <KeyboardAvoidingView 
+      style={{ flex: 1 }} 
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={100}
+    >
+      <ScrollView 
+        contentContainerStyle={styles.scrollContainer}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.container}>
+          <Text style={styles.title}>{lancamentoEditando ? 'Editar Lançamento' : 'Cadastro de Valores'}</Text>
+          {lancamentoEditando && (
+            <TouchableOpacity style={styles.btnCancelar} onPress={handleCancelar}>
+              <Text style={styles.btnCancelarText}>Cancelar Edição</Text>
+            </TouchableOpacity>
+          )}
+          <TextInput
         style={styles.input}
         placeholder="Descrição"
         placeholderTextColor="#b0b0b0"
@@ -88,10 +152,12 @@ export default function CadastroScreen() {
           <Text style={tipo === 'receita' ? styles.tipoTextAtivo : styles.tipoText}>Receita</Text>
         </TouchableOpacity>
       </View>
-      <TouchableOpacity style={styles.btnSalvar} onPress={handleSalvar}>
-        <Text style={styles.btnSalvarText}>Salvar</Text>
-      </TouchableOpacity>
-    </View>
+          <TouchableOpacity style={styles.btnSalvar} onPress={handleSalvar}>
+            <Text style={styles.btnSalvarText}>{lancamentoEditando ? 'Atualizar' : 'Salvar'}</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -107,12 +173,17 @@ const pastel = {
 };
 
 const styles = StyleSheet.create({
+  scrollContainer: {
+    flexGrow: 1,
+    paddingBottom: 40,
+  },
   container: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: pastel.cinza,
     padding: 16,
+    paddingTop: 32,
   },
   title: {
     fontSize: 26,
@@ -187,6 +258,21 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: 'bold',
     fontSize: 16,
+  },
+  btnCancelar: {
+    backgroundColor: pastel.rosa,
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginBottom: 16,
+    alignSelf: 'center',
+    elevation: 1,
+  },
+  btnCancelarText: {
+    color: '#d32f2f',
+    fontWeight: 'bold',
+    fontSize: 14,
   },
   btnSalvar: {
     backgroundColor: pastel.verde,

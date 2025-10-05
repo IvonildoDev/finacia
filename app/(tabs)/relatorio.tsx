@@ -1,13 +1,15 @@
+import { Ionicons } from '@expo/vector-icons';
 import * as Print from 'expo-print';
+import { useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import React, { useState } from 'react';
-import { Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { VictoryPie } from 'victory-native';
-import { useLancamentos } from '../../components/LancamentosContext';
+import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Lancamento, useLancamentos } from '../../components/LancamentosContext';
 
 
 export default function RelatorioScreen() {
-  const { lancamentos } = useLancamentos();
+  const router = useRouter();
+  const { lancamentos, carregando, excluirLancamento, setLancamentoEditando, togglePago } = useLancamentos();
   const [filtroSegmento, setFiltroSegmento] = useState('');
   const lancamentosFiltrados = filtroSegmento
     ? lancamentos.filter(l => l.segmento.toLowerCase().includes(filtroSegmento.toLowerCase()))
@@ -75,10 +77,51 @@ export default function RelatorioScreen() {
     }
   }
 
+  const handleExcluir = async (id?: number) => {
+    if (!id) {
+      Alert.alert('Erro', 'ID inválido');
+      return;
+    }
+    Alert.alert(
+      'Confirmar exclusão',
+      'Deseja realmente excluir este lançamento?',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Excluir',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await excluirLancamento(id);
+              Alert.alert('Sucesso', 'Lançamento excluído!');
+            } catch (error) {
+              Alert.alert('Erro', 'Não foi possível excluir o lançamento');
+              console.error(error);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleEditar = (lancamento: Lancamento) => {
+    setLancamentoEditando(lancamento);
+    router.push('/(tabs)/cadastro');
+  };
+
+  if (carregando) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center' }]}>
+        <ActivityIndicator size="large" color="#4A90E2" />
+        <Text style={{ marginTop: 16, color: '#4A90E2' }}>Carregando...</Text>
+      </View>
+    );
+  }
+
   return (
     <FlatList
       data={lancamentosFiltrados}
-      keyExtractor={item => item.id}
+      keyExtractor={item => item.id?.toString() || Math.random().toString()}
       style={{ width: '100%' }}
       contentContainerStyle={{ alignItems: 'center', paddingBottom: 32 }}
       ListHeaderComponent={
@@ -96,18 +139,13 @@ export default function RelatorioScreen() {
           {pieData.length > 0 && (
             <View style={styles.pieContainer}>
               <Text style={styles.pieTitle}>Gastos por Segmento</Text>
-              <VictoryPie
-                data={pieData}
-                colorScale={[pastel.azul, pastel.rosa, pastel.lilas, pastel.verde, pastel.amarelo]}
-                width={320}
-                height={220}
-                innerRadius={50}
-                labelRadius={80}
-                style={{
-                  labels: { fontSize: 14, fill: '#444', fontWeight: 'bold' },
-                }}
-                padAngle={2}
-              />
+              {pieData.map((item, index) => (
+                <View key={index} style={styles.pieItem}>
+                  <View style={[styles.pieColorBox, { backgroundColor: getColorForSegment(item.x) }]} />
+                  <Text style={styles.pieLabel}>{item.x}</Text>
+                  <Text style={styles.pieValue}>R$ {item.y.toFixed(2)}</Text>
+                </View>
+              ))}
             </View>
           )}
           {lancamentosFiltrados.length === 0 && (
@@ -118,14 +156,44 @@ export default function RelatorioScreen() {
       renderItem={({ item }) => {
         const color = getColorForSegment(item.segmento);
         return (
-          <View style={[styles.item, { borderLeftColor: color, borderLeftWidth: 6 }]}>
-            <Text style={styles.itemDesc}>{item.descricao}</Text>
-            <Text style={[styles.itemValor, { color: item.tipo === 'despesa' ? '#d32f2f' : '#007b55' }]}>
-              {item.tipo === 'despesa' ? '-' : '+'} R$ {item.valor.toFixed(2)}
-            </Text>
-            <Text style={styles.itemData}>Venc: {item.data}</Text>
-            <Text style={styles.itemTipo}>{item.tipo === 'despesa' ? 'Despesa' : 'Receita'}</Text>
-            <Text style={styles.itemSegmento}>{item.segmento}</Text>
+          <View style={[
+            styles.item, 
+            { borderLeftColor: color, borderLeftWidth: 6 },
+            item.pago && styles.itemPago
+          ]}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.itemDesc}>{item.descricao}</Text>
+              <Text style={[styles.itemValor, { color: item.tipo === 'despesa' ? '#d32f2f' : '#007b55' }]}>
+                {item.tipo === 'despesa' ? '-' : '+'} R$ {item.valor.toFixed(2)}
+              </Text>
+              <Text style={styles.itemData}>Venc: {item.data}</Text>
+              <Text style={styles.itemTipo}>{item.tipo === 'despesa' ? 'Despesa' : 'Receita'}</Text>
+              <Text style={styles.itemSegmento}>{item.segmento}</Text>
+            </View>
+            <View style={styles.botoesContainer}>
+              <TouchableOpacity
+                style={[styles.btnPago, item.pago && styles.btnPagoAtivo]}
+                onPress={() => item.id && togglePago(item.id, !item.pago)}
+              >
+                <Ionicons 
+                  name={item.pago ? "checkmark-circle" : "checkmark-circle-outline"} 
+                  size={24} 
+                  color={item.pago ? '#16a34a' : '#9ca3af'} 
+                />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.btnEditar}
+                onPress={() => handleEditar(item)}
+              >
+                <Text style={styles.btnEditarText}>✏️</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.btnExcluir}
+                onPress={() => handleExcluir(item.id)}
+              >
+                <Text style={styles.btnExcluirText}>🗑️</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         );
       }}
@@ -213,6 +281,38 @@ const styles = StyleSheet.create({
     color: pastel.azulEscuro,
     marginBottom: 8,
   },
+  pieItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: '100%',
+    maxWidth: 350,
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  pieColorBox: {
+    width: 20,
+    height: 20,
+    borderRadius: 4,
+    marginRight: 12,
+  },
+  pieLabel: {
+    flex: 1,
+    fontSize: 15,
+    color: '#374151',
+    fontWeight: '600',
+  },
+  pieValue: {
+    fontSize: 15,
+    color: '#1F2937',
+    fontWeight: 'bold',
+  },
   item: {
     width: '100%',
     maxWidth: 420,
@@ -225,6 +325,12 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
     elevation: 3,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  itemPago: {
+    backgroundColor: '#f0fdf4',
+    opacity: 0.8,
   },
   itemDesc: {
     fontSize: 17,
@@ -253,5 +359,48 @@ const styles = StyleSheet.create({
     color: '#374151',
     marginTop: 2,
     fontWeight: 'bold',
+  },
+  botoesContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  btnPago: {
+    backgroundColor: '#f3f4f6',
+    borderRadius: 8,
+    padding: 8,
+    marginLeft: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+    minWidth: 44,
+    minHeight: 44,
+  },
+  btnPagoAtivo: {
+    backgroundColor: '#dcfce7',
+  },
+  btnEditar: {
+    backgroundColor: '#e0f2fe',
+    borderRadius: 8,
+    padding: 8,
+    marginLeft: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+    minWidth: 44,
+    minHeight: 44,
+  },
+  btnEditarText: {
+    fontSize: 20,
+  },
+  btnExcluir: {
+    backgroundColor: '#fee2e2',
+    borderRadius: 8,
+    padding: 8,
+    marginLeft: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+    minWidth: 44,
+    minHeight: 44,
+  },
+  btnExcluirText: {
+    fontSize: 20,
   },
 });
