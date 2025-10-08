@@ -132,7 +132,23 @@ export default function CadastroScreen() {
           placeholder="Data de vencimento (DD/MM/AAAA)"
           placeholderTextColor="#b0b0b0"
           value={data}
-          onChangeText={setData}
+          onChangeText={(text) => {
+            // Remove tudo que não é número
+            const apenasNumeros = text.replace(/\D/g, '');
+            
+            // Formata com as barras
+            let dataFormatada = apenasNumeros;
+            if (apenasNumeros.length >= 2) {
+              dataFormatada = apenasNumeros.substring(0, 2) + '/' + apenasNumeros.substring(2);
+            }
+            if (apenasNumeros.length >= 4) {
+              dataFormatada = apenasNumeros.substring(0, 2) + '/' + apenasNumeros.substring(2, 4) + '/' + apenasNumeros.substring(4, 8);
+            }
+            
+            setData(dataFormatada);
+          }}
+          keyboardType="numeric"
+          maxLength={10}
         />
         <TouchableOpacity style={styles.btnHoje} onPress={() => setData(getHoje())}>
           <Text style={styles.btnHojeText}>Hoje</Text>

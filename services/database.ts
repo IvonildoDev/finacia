@@ -55,13 +55,10 @@ export const initDatabase = async (): Promise<void> => {
       
       if (!pagoColumnExists) {
         await db.execAsync('ALTER TABLE lancamentos ADD COLUMN pago INTEGER NOT NULL DEFAULT 0');
-        console.log('Coluna "pago" adicionada à tabela lancamentos');
       }
     } catch (migrationError) {
-      console.log('Migração da coluna pago:', migrationError);
+      console.error('Erro na migração da coluna pago:', migrationError);
     }
-    
-    console.log('Banco de dados finance.db inicializado com sucesso');
   } catch (error) {
     console.error('Erro ao inicializar banco de dados:', error);
     throw error;
